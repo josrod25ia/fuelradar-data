@@ -21,7 +21,7 @@ DATA = ROOT / "data"
 DATA.mkdir(exist_ok=True)
 
 FUEL_URL = (
-    "https://sedeaplicaciones.minetur.gob.es/"
+    "https://energia.serviciosmin.gob.es/"
     "ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/"
 )
 
