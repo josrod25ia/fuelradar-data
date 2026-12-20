@@ -33,34 +33,40 @@ jobs:
         run: |
           echo "=== DNS ==="
           getent ahosts energia.serviciosmin.gob.es || true
-
           echo "=== IPv4 ==="
-          curl -4 -L -sS -o /dev/null \
-            --connect-timeout 15 --max-time 30 \
-            -w "HTTP IPv4: %{http_code} | IP: %{remote_ip}\n" \
-            https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/ || true
-
+          curl -4 -L -sS -o /dev/null --connect-timeout 15 --max-time 30 -w "HTTP IPv4: %{http_code} | IP: %{remote_ip}\n" https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/ || true
           echo "=== IPv6 ==="
-          curl -6 -L -sS -o /dev/null \
-            --connect-timeout 15 --max-time 30 \
-            -w "HTTP IPv6: %{http_code} | IP: %{remote_ip}\n" \
-            https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/ || true
+          curl -6 -L -sS -o /dev/null --connect-timeout 15 --max-time 30 -w "HTTP IPv6: %{http_code} | IP: %{remote_ip}\n" https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/ || true
 
-      - name: Probar descarga de los tres carburantes (solo diagnóstico)
+      - name: Descargar Excel de los tres carburantes
         run: |
           set -e
           for product in 1 3 4; do
             output="/tmp/precios-${product}.xls"
             echo "=== productoId=${product} ==="
-            curl -fL -sS \
-              --connect-timeout 15 --max-time 90 \
-              -o "${output}" \
-              -w "HTTP: %{http_code}\nURL final: %{url_effective}\nTipo: %{content_type}\nBytes: %{size_download}\n" \
-              "https://geoportalgasolineras.es/geoportal/downloadReportPrecios?tipoEstacion=EESS&productoId=${product}"
+            curl -fL -sS --connect-timeout 15 --max-time 90 -o "${output}" -w "HTTP: %{http_code}\nTipo: %{content_type}\nBytes: %{size_download}\n" "https://geoportalgasolineras.es/geoportal/downloadReportPrecios?tipoEstacion=EESS&productoId=${product}"
             file "${output}"
-            od -An -tx1 -N8 "${output}"
             test "$(stat -c%s "${output}")" -gt 100000
           done
+
+      - name: Inspeccionar estructura de los Excel (solo diagnóstico)
+        run: |
+          python -m pip install xlrd
+          python - <<'PY'
+          import pandas as pd
+          import json
+          for product in (1, 3, 4):
+              path = f"/tmp/precios-{product}.xls"
+              book = pd.ExcelFile(path, engine="xlrd")
+              print(f"\n===== PRODUCTO {product} | HOJAS: {book.sheet_names} =====")
+              for sheet in book.sheet_names:
+                  df = pd.read_excel(path, sheet_name=sheet, header=None, engine="xlrd", nrows=8, dtype=str)
+                  print("Muestra inicial:")
+                  print(df.fillna("").to_string(index=False, header=False))
+                  full = pd.read_excel(path, sheet_name=sheet, engine="xlrd", dtype=str)
+                  print(f"FILAS={len(full)} COLUMNAS={len(full.columns)}")
+                  print("CABECERAS=" + json.dumps([str(c) for c in full.columns], ensure_ascii=False))
+          PY
 
       - name: Descargar y validar datos
         run: python scripts/update_data.py
