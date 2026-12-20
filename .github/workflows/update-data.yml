@@ -44,8 +44,21 @@ jobs:
           curl -6 -L -sS -o /dev/null \
             --connect-timeout 15 --max-time 30 \
             -w "HTTP IPv6: %{http_code} | IP: %{remote_ip}\n" \
-            https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/ || true      
-      
+            https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/ || true
+
+      - name: Probar descarga del Geoportal (solo diagnóstico)
+        run: |
+          echo "=== Descarga Gasolina 95 E5 ==="
+          curl -L -sS \
+            --connect-timeout 15 --max-time 90 \
+            -o /tmp/precios-geoportal.xls \
+            -w "HTTP: %{http_code}\nURL final: %{url_effective}\nTipo: %{content_type}\nBytes: %{size_download}\n" \
+            'https://geoportalgasolineras.es/geoportal/downloadReportPrecios?tipoEstacion=EESS&productoId=1' || true
+          echo "=== Tipo de fichero recibido ==="
+          file /tmp/precios-geoportal.xls 2>/dev/null || true
+          echo "=== Primeros bytes ==="
+          od -An -tx1 -N16 /tmp/precios-geoportal.xls 2>/dev/null || true
+
       - name: Descargar y validar datos
         run: python scripts/update_data.py
 
