@@ -1,22 +1,19 @@
 name: Actualizar datos MITECO
 
 on:
-  schedule:
-    - cron: '20 4 * * *'
-      timezone: 'Europe/Madrid'
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: update-miteco-data
   cancel-in-progress: false
 
 jobs:
-  update:
+  inspect:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
@@ -25,18 +22,6 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-
-      - name: Instalar dependencias
-        run: python -m pip install requests
-
-      - name: Diagnosticar conexión con MITECO
-        run: |
-          echo "=== DNS ==="
-          getent ahosts energia.serviciosmin.gob.es || true
-          echo "=== IPv4 ==="
-          curl -4 -L -sS -o /dev/null --connect-timeout 15 --max-time 30 -w "HTTP IPv4: %{http_code} | IP: %{remote_ip}\n" https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/ || true
-          echo "=== IPv6 ==="
-          curl -6 -L -sS -o /dev/null --connect-timeout 15 --max-time 30 -w "HTTP IPv6: %{http_code} | IP: %{remote_ip}\n" https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/ || true
 
       - name: Descargar Excel de los tres carburantes
         run: |
@@ -51,7 +36,7 @@ jobs:
 
       - name: Inspeccionar estructura de los Excel (solo diagnóstico)
         run: |
-          python -m pip install xlrd
+          python -m pip install pandas xlrd
           python - <<'PY'
           import pandas as pd
           import json
@@ -67,18 +52,3 @@ jobs:
                   print(f"FILAS={len(full)} COLUMNAS={len(full.columns)}")
                   print("CABECERAS=" + json.dumps([str(c) for c in full.columns], ensure_ascii=False))
           PY
-
-      - name: Descargar y validar datos
-        run: python scripts/update_data.py
-
-      - name: Publicar ficheros si han cambiado
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/fuel-prices.json data/ev-charging.csv data/metadata.json
-          if git diff --cached --quiet; then
-            echo "No hay cambios en los datos."
-          else
-            git commit -m "Actualizar datos MITECO"
-            git push
-          fi
