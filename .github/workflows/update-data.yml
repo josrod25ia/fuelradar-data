@@ -29,6 +29,23 @@ jobs:
       - name: Instalar dependencias
         run: python -m pip install requests
 
+      - name: Diagnosticar conexión con MITECO
+        run: |
+          echo "=== DNS ==="
+          getent ahosts energia.serviciosmin.gob.es || true
+
+          echo "=== IPv4 ==="
+          curl -4 -L -sS -o /dev/null \
+            --connect-timeout 15 --max-time 30 \
+            -w "HTTP IPv4: %{http_code} | IP: %{remote_ip}\n" \
+            https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/ || true
+
+          echo "=== IPv6 ==="
+          curl -6 -L -sS -o /dev/null \
+            --connect-timeout 15 --max-time 30 \
+            -w "HTTP IPv6: %{http_code} | IP: %{remote_ip}\n" \
+            https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/ || true      
+      
       - name: Descargar y validar datos
         run: python scripts/update_data.py
 
