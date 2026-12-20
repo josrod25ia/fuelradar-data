@@ -13,7 +13,7 @@ concurrency:
 jobs:
   inspect:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
@@ -29,7 +29,11 @@ jobs:
           for product in 1 3 4; do
             output="/tmp/precios-${product}.xls"
             echo "=== productoId=${product} ==="
-            curl -fL -sS --connect-timeout 15 --max-time 90 -o "${output}" -w "HTTP: %{http_code}\nTipo: %{content_type}\nBytes: %{size_download}\n" "https://geoportalgasolineras.es/geoportal/downloadReportPrecios?tipoEstacion=EESS&productoId=${product}"
+            curl --retry 3 --retry-all-errors --retry-delay 10 --retry-max-time 300 \
+              -fL -sS --connect-timeout 30 --max-time 120 \
+              -o "${output}" \
+              -w "HTTP: %{http_code}\nTipo: %{content_type}\nBytes: %{size_download}\n" \
+              "https://geoportalgasolineras.es/geoportal/downloadReportPrecios?tipoEstacion=EESS&productoId=${product}"
             file "${output}"
             test "$(stat -c%s "${output}")" -gt 100000
           done
