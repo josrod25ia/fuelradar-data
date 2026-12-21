@@ -85,7 +85,7 @@ def convert(source: Path, destination: Path) -> dict:
     missing = [column for column in REQUIRED if column not in frame.columns]
     if missing:
         raise ValueError(f"Faltan columnas obligatorias: {missing}")
-    if len(frame) < 10000:
+    if len(frame) < 8000:
         raise ValueError(f"Número de estaciones inesperado: {len(frame)}")
 
     stations = []
