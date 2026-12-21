@@ -1,6 +1,11 @@
 name: Actualizar datos FuelRadar
 
 on:
+  push:
+    paths:
+      - ".github/workflows/update-data.yml"
+      - "scripts/update_data.py"
+      - "scripts/build_fuel_json.py"
   schedule:
     # 03:20 UTC = 04:20 en invierno y 05:20 en verano en Madrid.
     - cron: '20 3 * * *'
