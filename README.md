@@ -1,28 +1,31 @@
 # FuelRadar Data
 
-Repositorio público de datos para FuelRadar. Los ficheros se actualizan automáticamente una vez al día mediante GitHub Actions.
+Repositorio público de datos preparados para FuelRadar. GitHub Actions descarga, valida y publica los conjuntos de carburantes y recarga eléctrica.
 
 ## Ficheros publicados
 
-- `data/fuel-prices.json`: respuesta JSON del servicio REST público de precios de carburantes.
+- `data/fuel-prices.json`: JSON normalizado de estaciones de servicio y precios.
 - `data/ev-charging.csv`: exportación consolidada CSV del censo público RIPREE.
-- `data/metadata.json`: fecha UTC de descarga, tamaño y SHA-256 de cada fichero.
+- `data/metadata.json`: fecha UTC de actualización, tamaños y SHA-256 de los dos conjuntos.
 
-## URLs públicas para la app
+## URLs consumidas por FuelRadar
 
-- `https://raw.githubusercontent.com/josrod25ia/fuelradar-data/main/data/fuel-prices.json`
-- `https://raw.githubusercontent.com/josrod25ia/fuelradar-data/main/data/ev-charging.csv`
-- `https://raw.githubusercontent.com/josrod25ia/fuelradar-data/main/data/metadata.json`
+- Carburantes: https://raw.githubusercontent.com/josrod25ia/fuelradar-data/main/data/fuel-prices.json
+- Recarga eléctrica: https://raw.githubusercontent.com/josrod25ia/fuelradar-data/main/data/ev-charging.csv
+- Metadatos: https://raw.githubusercontent.com/josrod25ia/fuelradar-data/main/data/metadata.json
 
 ## Automatización
 
-El workflow `.github/workflows/update-data.yml` se ejecuta diariamente y también puede lanzarse manualmente desde **Actions**. Descarga y valida ambos conjuntos antes de reemplazar los ficheros publicados. Si una descarga falla o no supera la validación, el proceso termina sin publicar datos nuevos y conserva la versión anterior.
-
-El horario programado es 03:20 UTC (04:20 en Madrid en invierno y 05:20 en verano). GitHub Actions usa UTC para esta programación.
+El workflow `.github/workflows/update-data.yml`:
+- Se ejecuta diariamente a las 03:20 UTC (04:20 en Madrid en invierno y 05:20 en verano).
+- También se ejecuta al modificar el propio pipeline y permite ejecución manual desde GitHub Actions.
+- Descarga el Excel general de carburantes, lo convierte mediante `scripts/build_fuel_json.py` y valida el resultado.
+- Descarga la exportación consolidada RIPREE.
+- Solo publica los ficheros cuando ambas fuentes superan sus validaciones. Si una descarga falla, no se hace commit y se mantienen los ficheros publicados anteriormente.
 
 ## Fuentes
 
-- Precios de carburantes: servicio REST público del Geoportal de Gasolineras, Ministerio para la Transición Ecológica y el Reto Demográfico.
-- Recarga eléctrica: exportación pública de instalaciones RIPREE, MITECO.
+- Carburantes: Excel general del Geoportal de Gasolineras del MITECO.
+- Recarga eléctrica: exportación pública de instalaciones RIPREE del MITECO.
 
-Los precios de carburantes se actualizan en origen con mayor frecuencia que una vez al día. Este repositorio los copia una vez al día; por tanto, el dato publicado puede tener hasta aproximadamente 24 horas de antigüedad. La fecha de descarga figura en `data/metadata.json`.
+Los precios publicados pueden tener hasta aproximadamente 24 horas de antigüedad, según la hora de actualización del repositorio y la publicación de origen. La app conserva además una caché local independiente.
