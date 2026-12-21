@@ -1,4 +1,4 @@
-name: Diagnosticar y convertir Excel general MITECO
+name: Probar descarga completa Excel MITECO desde Excel Online
 
 on:
   workflow_dispatch:
@@ -26,60 +26,22 @@ jobs:
       - name: Instalar dependencias
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pandas xlrd
+          python -m pip install pandas xlrd openpyxl playwright
+          python -m playwright install --with-deps chromium
 
-      - name: Descargar Excel general y validar contenido con reintentos
-        shell: bash
+      - name: Descargar copia completa con reintentos
         run: |
-          set -u
-          output="/tmp/preciosEESS_es.xls"
-          preview="/tmp/fuel-prices-preview.json"
-          success=0
+          python scripts/download_excel_online.py --output-dir /tmp/miteco --attempts 4 --wait-seconds 90
+          python -c "from pathlib import Path; p=next(Path('/tmp/miteco').glob('intento-*')); print('Fichero:',p,'Bytes:',p.stat().st_size)"
+          python scripts/build_fuel_json.py --source "$(find /tmp/miteco -type f | head -1)" --output /tmp/fuel-prices-preview.json
 
-          for attempt in 1 2 3 4; do
-            echo "Intento ${attempt}/4: descargando Excel general..."
-            candidate="/tmp/preciosEESS_es-${attempt}.xls"
-            cache_buster="$(date +%s)-${attempt}"
-            url="https://geoportalgasolineras.es/geoportal/resources/files/preciosEESS_es.xls?nocache=${cache_buster}"
-
-            rm -f "${candidate}" "${preview}"
-            curl_exit=0
-            curl --retry 2 --retry-all-errors --retry-delay 10 --retry-max-time 240 \
-              -fL -sS --connect-timeout 30 --max-time 180 \
-              -H "Cache-Control: no-cache, no-store, max-age=0" \
-              -H "Pragma: no-cache" \
-              -H "User-Agent: Mozilla/5.0 (compatible; FuelRadarData/1.0)" \
-              -o "${candidate}" \
-              -w "HTTP: %{http_code}\nTipo: %{content_type}\nBytes: %{size_download}\nURL final: %{url_effective}\n" \
-              "${url}" || curl_exit=$?
-
-            if [ "${curl_exit}" -ne 0 ] || [ ! -s "${candidate}" ]; then
-              echo "La descarga ha fallado (curl exit ${curl_exit})."
-            else
-              echo "Tamaño descargado: $(stat -c%s "${candidate}") bytes"
-              echo "Validando Excel y conversión completa..."
-              if python scripts/build_fuel_json.py --source "${candidate}" --output "${preview}"; then
-                mv "${candidate}" "${output}"
-                success=1
-                echo "Excel general completo y válido."
-                break
-              else
-                echo "El archivo se ha descargado, pero no supera la validación de contenido."
-              fi
-            fi
-
-            if [ "${attempt}" -lt 4 ]; then
-              echo "Esperando 120 segundos antes del siguiente intento..."
-              sleep 120
-            fi
-          done
-
-          if [ "${success}" -ne 1 ]; then
-            echo "::error::No se ha conseguido descargar un Excel general completo y válido tras 4 intentos."
-            exit 1
-          fi
-
-          echo "Excel validado: ${output}"
-          echo "Bytes: $(stat -c%s "${output}")"
-          echo "JSON de prueba: ${preview}"
-          echo "No se ha publicado ni modificado ningún dato del repositorio."
+      - name: Guardar diagnóstico
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostico-excel-miteco
+          path: |
+            /tmp/miteco/*
+            /tmp/fuel-prices-preview.json
+          if-no-files-found: warn
+          retention-days: 7
