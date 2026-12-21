@@ -48,7 +48,7 @@ def number(value, field: str, allow_empty: bool = True):
 def station_id(station: dict) -> str:
     identity = "|".join(
         clean(station.get(key, "")).upper()
-        for key in ("province", "postal_code", "address", "name", "latitude", "longitude")
+        for key in ("province", "municipality", "locality", "postal_code", "address", "name", "latitude", "longitude", "margin")
     )
     identity = unicodedata.normalize("NFKC", identity)
     return hashlib.sha256(identity.encode("utf-8")).hexdigest()[:20]
@@ -114,6 +114,7 @@ def convert(source: Path, destination: Path) -> dict:
             "locality": row["Localidad"],
             "postal_code": row["Código postal"],
             "address": row["Dirección"],
+            "margin": clean(source_row.get("Margen", "")),
             "latitude": latitude,
             "longitude": longitude,
             "price_timestamp": row["Toma de datos"],
