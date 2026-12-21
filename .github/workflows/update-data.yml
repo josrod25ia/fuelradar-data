@@ -1,4 +1,4 @@
-name: Diagnosticar descarga general MITECO
+name: Diagnosticar y convertir Excel general MITECO
 
 on:
   workflow_dispatch:
@@ -37,50 +37,14 @@ jobs:
           echo "Tamaño descargado: $(stat -c%s "${output}") bytes"
           test "$(stat -c%s "${output}")" -gt 100000
 
-      - name: Inspeccionar Excel y validar estructura (solo diagnóstico)
+      - name: Convertir y validar JSON (sin publicar)
         run: |
           python -m pip install pandas xlrd
-          python - <<'PY'
-          import pandas as pd
-          import json
-          import os
-
-          path = "/tmp/preciosEESS_es.xls"
-          book = pd.ExcelFile(path, engine="xlrd")
-          print("HOJAS:", book.sheet_names)
-
-          for sheet in book.sheet_names:
-              raw = pd.read_excel(path, sheet_name=sheet, header=None, engine="xlrd", dtype=str)
-              print(f"\\n===== HOJA: {sheet} =====")
-              print("DIMENSIONES BRUTAS:", raw.shape)
-
-              header_row = None
-              for i in range(min(20, len(raw))):
-                  values = [str(x).strip().lower() for x in raw.iloc[i].fillna("").tolist()]
-                  joined = " | ".join(values)
-                  if "provincia" in joined and ("precio" in joined or "gasolina" in joined):
-                      header_row = i
-                      break
-
-              if header_row is None:
-                  print("No se ha localizado automáticamente la fila de cabeceras.")
-                  print(raw.head(12).fillna("").to_string(index=False, header=False))
-                  continue
-
-              df = pd.read_excel(path, sheet_name=sheet, header=header_row, engine="xlrd", dtype=str)
-              df = df.dropna(how="all")
-              columns = [str(c).strip() for c in df.columns]
-              print("FILA DE CABECERA:", header_row)
-              print("FILAS DE DATOS:", len(df))
-              print("COLUMNAS:", json.dumps(columns, ensure_ascii=False))
-
-              for term in ("provincia", "localidad", "precio", "latitud", "longitud", "gasolina 95", "gasolina 98", "gasóleo a", "gasoleo a"):
-                  matches = [c for c in columns if term in c.lower()]
-                  if matches:
-                      print(f"COLUMNA '{term}':", matches)
-
-              print("MUESTRA:")
-              print(df.head(3).fillna("").to_string(index=False))
-
-              print("FIN DE INSPECCIÓN. No se publica ni modifica ningún dato.")
-          PY
+          python scripts/build_fuel_json.py \
+            --source /tmp/preciosEESS_es.xls \
+            --output /tmp/fuel-prices-preview.json
+          echo "Tamaño del JSON:"
+          stat -c%s /tmp/fuel-prices-preview.json
+          echo "Validación JSON:"
+          python -m json.tool /tmp/fuel-prices-preview.json > /dev/null
+          echo "JSON sintácticamente válido. No se ha publicado ni modificado data/fuel-prices.json."
