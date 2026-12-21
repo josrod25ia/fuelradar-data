@@ -23,13 +23,15 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Descargar Excel general de precios
+      - name: Probar descarga general dinámica del Geoportal
         run: |
           set -e
           output="/tmp/preciosEESS_es.xls"
-          url="https://geoportalgasolineras.es/resources/files/preciosEESS_es.xls"
+          url="https://geoportalgasolineras.es/geoportal/downloadReportPrecios?tipoEstacion=EESS"
           curl --retry 3 --retry-all-errors --retry-delay 10 --retry-max-time 300 \
-            -fL -sS --connect-timeout 30 --max-time 180 \
+            -fL -sS --connect-timeout 30 --max-time 240 \
+            -H "Referer: https://geoportalgasolineras.es/geoportal-instalaciones/DescargarFicheros" \
+            -H "User-Agent: Mozilla/5.0" \
             -o "${output}" \
             -w "HTTP: %{http_code}\nTipo: %{content_type}\nBytes: %{size_download}\nURL final: %{url_effective}\n" \
             "${url}"
@@ -45,6 +47,5 @@ jobs:
             --output /tmp/fuel-prices-preview.json
           echo "Tamaño del JSON:"
           stat -c%s /tmp/fuel-prices-preview.json
-          echo "Validación JSON:"
           python -m json.tool /tmp/fuel-prices-preview.json > /dev/null
           echo "JSON sintácticamente válido. No se ha publicado ni modificado data/fuel-prices.json."
