@@ -32,10 +32,10 @@ def get_excel(session: requests.Session) -> Path:
                 response.raise_for_status()
                 payload = response.content
                 # Firma binaria del formato XLS clásico (OLE Compound File).
-                if len(payload) < 100_000 or not payload.startswith(bytes.fromhex("D0CF11E0A1B11AE1")):
+                if len(payload) < 4_096 or not payload.startswith(bytes.fromhex("D0CF11E0A1B11AE1")):
                     preview = payload[:100].decode("utf-8", errors="replace").replace("\\n", " ")
                     raise ValueError(
-                        f"La URL no devolvió un XLS válido ({len(payload)} bytes; "
+                        f"La URL no devolvió un XLS válido o está incompleto ({len(payload)} bytes; "
                         f"content-type={response.headers.get('Content-Type')}; inicio={preview!r})"
                     )
                 fd, name = tempfile.mkstemp(prefix="geoportal-", suffix=".xls", dir=ROOT)
