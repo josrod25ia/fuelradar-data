@@ -9,31 +9,46 @@ import requests
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 DATA.mkdir(exist_ok=True)
-EXCEL_URL = "https://geoportalgasolineras.es/geoportal/resources/files/preciosEESS_es.xls"
+EXCEL_URLS = [
+    "https://geoportalgasolineras.es/resources/files/preciosEESS_es.xls",
+    "https://geoportalgasolineras.es/geoportal/resources/files/preciosEESS_es.xls",
+]
 EV_URL = "https://energia.serviciosmin.gob.es/Ripree/ExportarInstalaciones/GenerarExcel"
 HEADERS = {"User-Agent": "Mozilla/5.0 FuelRadar-data-updater/1.0", "Cache-Control": "no-cache"}
 TIMEOUT = (30, 180)
 
 def get_excel(session: requests.Session) -> Path:
+    """Descarga el XLS desde el Geoportal y rechaza respuestas HTML/error."""
     last_error = None
-    for attempt in range(1, 5):
-        try:
-            url = f"{EXCEL_URL}?nocache={int(time.time())}-{attempt}"
-            response = session.get(url, headers={**HEADERS, "Accept": "application/vnd.ms-excel,application/octet-stream,*/*"}, timeout=TIMEOUT)
-            response.raise_for_status()
-            payload = response.content
-            if len(payload) < 100_000:
-                raise ValueError(f"Excel demasiado pequeño ({len(payload)} bytes)")
-            fd, name = tempfile.mkstemp(prefix="miteco-", suffix=".xls", dir=ROOT)
-            with os.fdopen(fd, "wb") as file:
-                file.write(payload)
-            return Path(name)
-        except Exception as exc:
-            last_error = exc
-            print(f"Descarga Excel intento {attempt}/4: {exc}", flush=True)
-            if attempt < 4:
-                time.sleep(30 * attempt)
-    raise RuntimeError(f"No se pudo descargar el Excel general de carburantes: {last_error}")
+    for base_url in EXCEL_URLS:
+        for attempt in range(1, 3):
+            try:
+                url = f"{base_url}?nocache={int(time.time())}-{attempt}"
+                response = session.get(
+                    url,
+                    headers={**HEADERS, "Accept": "application/vnd.ms-excel,application/octet-stream,*/*"},
+                    timeout=TIMEOUT,
+                )
+                response.raise_for_status()
+                payload = response.content
+                # Firma binaria del formato XLS clásico (OLE Compound File).
+                if len(payload) < 100_000 or not payload.startswith(bytes.fromhex("D0CF11E0A1B11AE1")):
+                    preview = payload[:100].decode("utf-8", errors="replace").replace("\\n", " ")
+                    raise ValueError(
+                        f"La URL no devolvió un XLS válido ({len(payload)} bytes; "
+                        f"content-type={response.headers.get('Content-Type')}; inicio={preview!r})"
+                    )
+                fd, name = tempfile.mkstemp(prefix="geoportal-", suffix=".xls", dir=ROOT)
+                with os.fdopen(fd, "wb") as file:
+                    file.write(payload)
+                print(f"XLS del Geoportal descargado y validado: {base_url} ({len(payload):,} bytes)", flush=True)
+                return Path(name)
+            except Exception as exc:
+                last_error = exc
+                print(f"Descarga Geoportal {base_url}, intento {attempt}/2: {exc}", flush=True)
+                if attempt < 2:
+                    time.sleep(15 * attempt)
+    raise RuntimeError(f"No se pudo descargar un XLS válido desde el Geoportal: {last_error}")
 
 def build_fuel(session: requests.Session) -> bytes:
     source = get_excel(session)
