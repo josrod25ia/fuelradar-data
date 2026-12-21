@@ -55,7 +55,8 @@ def station_id(station: dict) -> str:
 
 
 def parse_generated_at(source: Path) -> str | None:
-    raw = pd.read_excel(source, sheet_name=0, header=None, engine="xlrd", nrows=1, dtype=str)
+    engine = "openpyxl" if source.suffix.lower() == ".xlsx" else "xlrd"
+    raw = pd.read_excel(source, sheet_name=0, header=None, engine=engine, nrows=1, dtype=str)
     if raw.shape[1] > 1:
         text = clean(raw.iat[0, 1])
         # El Excel no especifica zona horaria: conservar la fecha literal
@@ -65,7 +66,8 @@ def parse_generated_at(source: Path) -> str | None:
 
 
 def convert(source: Path, destination: Path) -> dict:
-    raw = pd.read_excel(source, sheet_name=0, header=None, engine="xlrd", dtype=str)
+    engine = "openpyxl" if source.suffix.lower() == ".xlsx" else "xlrd"
+    raw = pd.read_excel(source, sheet_name=0, header=None, engine=engine, dtype=str)
     header_row = None
     for index in range(min(20, len(raw))):
         values = [clean(value).lower() for value in raw.iloc[index].tolist()]
@@ -76,7 +78,7 @@ def convert(source: Path, destination: Path) -> dict:
         raise ValueError("No se encuentra la fila de cabeceras del Excel.")
 
     frame = pd.read_excel(
-        source, sheet_name=0, header=header_row, engine="xlrd", dtype=str
+        source, sheet_name=0, header=header_row, engine=engine, dtype=str
     ).dropna(how="all")
     frame.columns = [clean(column) for column in frame.columns]
 
