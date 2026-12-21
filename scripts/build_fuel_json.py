@@ -58,12 +58,9 @@ def parse_generated_at(source: Path) -> str | None:
     raw = pd.read_excel(source, sheet_name=0, header=None, engine="xlrd", nrows=1, dtype=str)
     if raw.shape[1] > 1:
         text = clean(raw.iat[0, 1])
-        try:
-            return datetime.strptime(text, "%d/%m/%Y %H:%M").replace(
-                tzinfo=timezone.utc
-            ).isoformat().replace("+00:00", "Z")
-        except ValueError:
-            return text or None
+        # El Excel no especifica zona horaria: conservar la fecha literal
+        # para no etiquetar erróneamente la hora local como UTC.
+        return text or None
     return None
 
 
