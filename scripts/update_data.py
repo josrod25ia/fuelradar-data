@@ -18,53 +18,71 @@ HEADERS = {"User-Agent": "Mozilla/5.0 FuelRadar-data-updater/1.0", "Cache-Contro
 TIMEOUT = (30, 180)
 
 def get_excel(session: requests.Session) -> Path:
-    """Descarga el XLS desde el Geoportal y rechaza respuestas HTML/error."""
+    """Hace una descarga por ciclo; la validación real la realiza el conversor."""
     last_error = None
     for base_url in EXCEL_URLS:
-        for attempt in range(1, 3):
-            try:
-                url = f"{base_url}?nocache={int(time.time())}-{attempt}"
-                response = session.get(
-                    url,
-                    headers={**HEADERS, "Accept": "application/vnd.ms-excel,application/octet-stream,*/*"},
-                    timeout=TIMEOUT,
+        try:
+            url = f"{base_url}?nocache={int(time.time())}-{time.time_ns()}"
+            response = session.get(
+                url,
+                headers={**HEADERS, "Accept": "application/vnd.ms-excel,application/octet-stream,*/*"},
+                timeout=TIMEOUT,
+            )
+            response.raise_for_status()
+            payload = response.content
+            if len(payload) < 4_096 or not payload.startswith(bytes.fromhex("D0CF11E0A1B11AE1")):
+                raise ValueError(
+                    f"Respuesta no XLS válida ({len(payload)} bytes; "
+                    f"content-type={response.headers.get('Content-Type')})"
                 )
-                response.raise_for_status()
-                payload = response.content
-                # Firma binaria del formato XLS clásico (OLE Compound File).
-                if len(payload) < 4_096 or not payload.startswith(bytes.fromhex("D0CF11E0A1B11AE1")):
-                    preview = payload[:100].decode("utf-8", errors="replace").replace("\\n", " ")
-                    raise ValueError(
-                        f"La URL no devolvió un XLS válido o está incompleto ({len(payload)} bytes; "
-                        f"content-type={response.headers.get('Content-Type')}; inicio={preview!r})"
-                    )
-                fd, name = tempfile.mkstemp(prefix="geoportal-", suffix=".xls", dir=ROOT)
-                with os.fdopen(fd, "wb") as file:
-                    file.write(payload)
-                print(f"XLS del Geoportal descargado y validado: {base_url} ({len(payload):,} bytes)", flush=True)
-                return Path(name)
-            except Exception as exc:
-                last_error = exc
-                print(f"Descarga Geoportal {base_url}, intento {attempt}/2: {exc}", flush=True)
-                if attempt < 2:
-                    time.sleep(15 * attempt)
-    raise RuntimeError(f"No se pudo descargar un XLS válido desde el Geoportal: {last_error}")
+            fd, name = tempfile.mkstemp(prefix="geoportal-", suffix=".xls", dir=ROOT)
+            with os.fdopen(fd, "wb") as file:
+                file.write(payload)
+            print(f"Descarga recibida: {base_url} ({len(payload):,} bytes)", flush=True)
+            return Path(name)
+        except Exception as exc:
+            last_error = exc
+            print(f"Fallo de descarga en {base_url}: {exc}", flush=True)
+    raise RuntimeError(f"No se pudo descargar un XLS del Geoportal: {last_error}")
+
 
 def build_fuel(session: requests.Session) -> bytes:
-    source = get_excel(session)
+    """Reintenta también cuando el Geoportal entrega un XLS válido pero sin datos."""
     output = DATA / "fuel-prices.json"
-    try:
-        run = subprocess.run([sys.executable, str(ROOT / "scripts/build_fuel_json.py"), "--source", str(source), "--output", str(output)], cwd=ROOT, text=True, capture_output=True)
-        if run.returncode:
-            raise RuntimeError(run.stderr or run.stdout or "Falló el conversor de carburantes")
-        print(run.stdout, flush=True)
-        payload = output.read_bytes()
-        parsed = json.loads(payload)
-        if parsed.get("station_count", 0) < 8000 or len(parsed.get("stations", [])) != parsed.get("station_count"):
-            raise ValueError("El JSON normalizado de carburantes no supera la validación")
-        return payload
-    finally:
-        source.unlink(missing_ok=True)
+    last_error = None
+    for attempt in range(1, 7):
+        source = None
+        try:
+            print(f"Validación de carburantes, intento {attempt}/6...", flush=True)
+            source = get_excel(session)
+            run = subprocess.run(
+                [sys.executable, str(ROOT / "scripts/build_fuel_json.py"),
+                 "--source", str(source), "--output", str(output)],
+                cwd=ROOT, text=True, capture_output=True
+            )
+            if run.returncode:
+                raise RuntimeError((run.stderr or run.stdout or "Falló el conversor").strip())
+            print(run.stdout, flush=True)
+            payload = output.read_bytes()
+            parsed = json.loads(payload)
+            count = parsed.get("station_count", 0)
+            if count < 8000 or len(parsed.get("stations", [])) != count:
+                raise ValueError(
+                    f"Catálogo incompleto: {count} estaciones; se requieren al menos 8.000"
+                )
+            print(f"Catálogo completo validado: {count} estaciones.", flush=True)
+            return payload
+        except Exception as exc:
+            last_error = exc
+            print(f"Intento {attempt}/6 no válido: {exc}", flush=True)
+            if attempt < 6:
+                wait = 60
+                print(f"Esperando {wait} segundos antes de volver a descargar...", flush=True)
+                time.sleep(wait)
+        finally:
+            if source:
+                source.unlink(missing_ok=True)
+    raise RuntimeError(f"El Geoportal no entregó un catálogo completo tras 6 intentos: {last_error}")
 
 def get_ev(session: requests.Session) -> bytes:
     response = session.post(EV_URL, json={"model": None, "soloConsolidado": True},
