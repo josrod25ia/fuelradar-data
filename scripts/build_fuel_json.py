@@ -52,7 +52,15 @@ def number(value, field: str, allow_empty: bool = True):
         if allow_empty:
             return None
         raise ValueError(f"Campo obligatorio vacío: {field}")
-    normalized = value.replace(" ", "")\n    if "," in normalized and "." in normalized:\n        # En formatos mixtos, el último separador se interpreta como decimal.\n        if normalized.rfind(",") > normalized.rfind("."):\n            normalized = normalized.replace(".", "").replace(",", ".")\n        else:\n            normalized = normalized.replace(",", "")\n    elif "," in normalized:\n        normalized = normalized.replace(",", ".")
+    normalized = value.replace(" ", "")
+    if "," in normalized and "." in normalized:
+        # En formatos mixtos, el último separador se interpreta como decimal.
+        if normalized.rfind(",") > normalized.rfind("."):
+            normalized = normalized.replace(".", "").replace(",", ".")
+        else:
+            normalized = normalized.replace(",", "")
+    elif "," in normalized:
+        normalized = normalized.replace(",", ".")
     try:
         return float(normalized)
     except ValueError as exc:
