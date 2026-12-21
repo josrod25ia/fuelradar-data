@@ -1,4 +1,4 @@
-name: Probar descarga completa Excel MITECO desde Excel Online
+name: Probar descarga directa Excel general MITECO
 
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ concurrency:
 jobs:
   inspect:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
@@ -26,22 +26,17 @@ jobs:
       - name: Instalar dependencias
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pandas xlrd openpyxl playwright
-          python -m playwright install --with-deps chromium
+          python -m pip install pandas xlrd openpyxl requests
 
-      - name: Descargar copia completa con reintentos
+      - name: Descargar Excel directo, reintentar y validar
         run: |
-          python scripts/download_excel_online.py --output-dir /tmp/miteco --attempts 4 --wait-seconds 90
-          python -c "from pathlib import Path; p=next(Path('/tmp/miteco').glob('intento-*')); print('Fichero:',p,'Bytes:',p.stat().st_size)"
-          python scripts/build_fuel_json.py --source "$(find /tmp/miteco -type f | head -1)" --output /tmp/fuel-prices-preview.json
+          python scripts/download_excel_direct.py --output-dir /tmp/miteco --attempts 4 --wait-seconds 120
 
       - name: Guardar diagnóstico
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: diagnostico-excel-miteco
-          path: |
-            /tmp/miteco/*
-            /tmp/fuel-prices-preview.json
+          name: diagnostico-excel-miteco-directo
+          path: /tmp/miteco/*
           if-no-files-found: warn
           retention-days: 7
