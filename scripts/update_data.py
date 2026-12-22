@@ -143,9 +143,32 @@ def main():
     print("Descargando Excel general de carburantes...")
     fuel = build_fuel(session)
     print(f"JSON de carburantes validado: {len(fuel):,} bytes")
-    print("Descargando censo de recarga eléctrica...")
-    ev = get_ev(session)
-    publish(fuel, ev)
+
+    # Publicación independiente: un fallo en RIPREE o en la fuente eléctrica
+    # nunca debe impedir que se publiquen los carburantes ya validados.
+    target = DATA / "fuel-prices.json"
+    temp = DATA / ".fuel-prices.json.tmp"
+    temp.write_bytes(fuel)
+    os.replace(temp, target)
+
+    metadata_path = DATA / "metadata.json"
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except Exception:
+        metadata = {"sources": {}}
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    metadata["updated_at_utc"] = now
+    metadata.setdefault("sources", {})["fuel-prices.json"] = {
+        "bytes": len(fuel),
+        "sha256": hashlib.sha256(fuel).hexdigest(),
+        "source": "Geoportal de Gasolineras - MITECO",
+        "generated_at_utc": now,
+    }
+    meta_temp = DATA / ".metadata.json.tmp"
+    meta_temp.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    os.replace(meta_temp, metadata_path)
+    print(f"Carburantes publicados localmente: {json.loads(fuel)['station_count']} estaciones.")
+    print("La actualización eléctrica se ejecuta en su workflow independiente.")
 
 if __name__ == "__main__":
     try:
