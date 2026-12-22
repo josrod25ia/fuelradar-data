@@ -35,7 +35,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/ev-charging.csv data/metadata.json
+          git add data/ev-charging.csv
           if git diff --cached --quiet; then
             echo "El censo eléctrico no ha cambiado."
           else
