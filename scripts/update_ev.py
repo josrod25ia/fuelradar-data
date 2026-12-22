@@ -133,6 +133,14 @@ def main():
             })
 
     if len(rows) < 1000:
+        from collections import Counter
+        counts = Counter(local(x.tag) for x in root.iter())
+        interesting = [(k, n) for k, n in counts.most_common() if any(t in norm(k) for t in ("CHARG", "CONNECT", "REFILL", "ENERGY", "SITE", "STATION", "POINT"))]
+        print("DIAGNOSTICO ETIQUETAS XML:", interesting[:100], flush=True)
+        for x in root.iter():
+            if any(t in norm(local(x.tag)) for t in ("CHARG", "CONNECT", "REFILL", "ENERGY", "SITE", "STATION")):
+                print("EJEMPLO XML:", ET.tostring(x, encoding="unicode")[:2500], flush=True)
+                break
         raise RuntimeError(f"El XML se descargó ({len(payload):,} bytes), pero solo se extrajeron {len(rows):,} conectores válidos; no se publica.")
     target = DATA / "ev-charging.csv"
     temp = DATA / ".ev-charging.csv.tmp"
