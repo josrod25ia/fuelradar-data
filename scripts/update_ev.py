@@ -30,6 +30,12 @@ def values(node):
     for el in descendants(node):
         name = norm(local(el.tag))
         val = (el.text or "").strip()
+        if not val:
+            for child in list(el):
+                nested = next(((d.text or "").strip() for d in child.iter() if (d.text or "").strip()), "")
+                if nested:
+                    val = nested
+                    break
         if val and name not in out:
             out[name] = val
     return out
@@ -80,15 +86,24 @@ def main():
         site_count += 1
         sv = values(site)
         site_id = site.attrib.get("id", "")
-        site_name = pick(sv, "name", "commonName", "siteName")
+        site_name = pick(sv, "name", "commonName", "siteName", "brand")
+        operator = ""
+        for node in site.iter():
+            if norm(local(node.tag)) in ("OPERATOR", "OWNER"):
+                ov = values(node)
+                operator = pick(ov, "name", "organisationName", "operatorName")
+                if operator:
+                    break
 
         # Las coordenadas y la dirección suelen estar en la ubicación del sitio.
         lat = number(pick(sv, "latitude", "latitudeValue", "latitudeDecimal"))
         lon = number(pick(sv, "longitude", "longitudeValue", "longitudeDecimal"))
-        address = pick(sv, "addressLine", "streetName", "street", "address")
-        municipality = pick(sv, "city", "municipality", "town")
-        province = pick(sv, "province", "region")
-        operator = pick(sv, "nameOfOrganisation", "organisationName", "operatorName")
+        street = pick(sv, "streetName", "street")
+        house = pick(sv, "houseNumber", "streetNumber")
+        postcode = pick(sv, "postcode", "postalCode")
+        address = pick(sv, "addressLine", "address") or " ".join(x for x in (street, house, postcode) if x)
+        municipality = pick(sv, "city", "municipality", "town", "townName")
+        province = pick(sv, "province", "region", "administrativeArea")
 
         for rp in site.iter():
             if "REFILLPOINT" not in norm(local(rp.tag)):
