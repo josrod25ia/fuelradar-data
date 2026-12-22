@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: update-fuelradar-data
+  group: update-fuelradar-all-data
   cancel-in-progress: false
 
 jobs:
