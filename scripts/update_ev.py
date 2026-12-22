@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Publica puntos de recarga desde el feed XML DATEX II de la DGT."""
 from __future__ import annotations
-import csv, hashlib, json, re, time, unicodedata, urllib.request, xml.etree.ElementTree as ET
+import csv, gzip, hashlib, json, re, time, unicodedata, urllib.request, xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -172,6 +172,11 @@ def main():
     temp.replace(target)
 
     print(f"CSV DGT generado: {len(rows):,} conectores, {target.stat().st_size:,} bytes", flush=True)
+    compressed = DATA / "ev-charging.csv.gz"
+    with compressed.open("wb") as raw:
+        with gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=9, mtime=0) as gz:
+            gz.write(target.read_bytes())
+    print(f"CSV comprimido: {compressed.stat().st_size:,} bytes", flush=True)
 
 if __name__ == "__main__":
     main()
