@@ -69,90 +69,100 @@ def main():
 
     rows = []
     seen = set()
-    # DATEX II organiza la información en Site > Station > RefillPoint > ElectricChargingPoint.
-    for el in root.iter():
-        if "REFILLPOINT" not in norm(local(el.tag)):
+    site_count = 0
+    refill_count = 0
+
+    # Recorrer cada instalación una sola vez; el XML contiene decenas de miles
+    # de puntos y no debe volver a recorrerse entero por cada conector.
+    for site in root.iter():
+        if "ENERGYINFRASTRUCTURESITE" not in norm(local(site.tag)):
             continue
-        v = values(el)
-        # Complementa atributos heredados del sitio/estación, porque DATEX permite
-        # declarar dirección, operador y coordenadas en niveles superiores.
-        ancestors = []
-        # ElementTree no expone parent pointers; el contexto se recupera mediante
-        # búsqueda del elemento dentro de cada site.
-        for site in root.iter():
-            if "ENERGYINFRASTRUCTURESITE" not in norm(local(site.tag)):
+        site_count += 1
+        sv = values(site)
+        site_id = site.attrib.get("id", "")
+        site_name = pick(sv, "name", "commonName", "siteName")
+
+        # Las coordenadas y la dirección suelen estar en la ubicación del sitio.
+        lat = number(pick(sv, "latitude", "latitudeValue", "latitudeDecimal"))
+        lon = number(pick(sv, "longitude", "longitudeValue", "longitudeDecimal"))
+        address = pick(sv, "addressLine", "streetName", "street", "address")
+        municipality = pick(sv, "city", "municipality", "town")
+        province = pick(sv, "province", "region")
+        operator = pick(sv, "nameOfOrganisation", "organisationName", "operatorName")
+
+        for rp in site.iter():
+            if "REFILLPOINT" not in norm(local(rp.tag)):
                 continue
-            if any(child is el for child in site.iter()):
-                sv = values(site)
-                for k, val in sv.items():
-                    v.setdefault(k, val)
-                break
+            refill_count += 1
+            rv = values(rp)
+            merged = dict(sv)
+            merged.update(rv)
+            rpid = rp.attrib.get("id", "") or pick(rv, "externalIdentifier", "refillPointIndex")
+            point_id = rpid or site_id or (f"DGT-{lat:.6f}-{lon:.6f}" if lat is not None and lon is not None else "")
 
-        lat = number(pick(v, "latitude", "latitudevalue"))
-        lon = number(pick(v, "longitude", "longitudevalue"))
-        if lat is None or lon is None:
-            # En DATEX II las coordenadas suelen estar en PointByCoordinates.
-            for site in root.iter():
-                if "ENERGYINFRASTRUCTURESITE" in norm(local(site.tag)) and any(child is el for child in site.iter()):
-                    for coord in site.iter():
-                        tag = norm(local(coord.tag))
-                        val = number((coord.text or "").strip())
-                        if val is None: continue
-                        if tag in ("LATITUDE", "LATITUDEVALUE"): lat = val
-                        elif tag in ("LONGITUDE", "LONGITUDEVALUE"): lon = val
-                    break
-        if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
-            continue
+            # Si no se localizaron coordenadas a nivel de sitio, buscar solo
+            # dentro de esta instalación, nunca en todo el documento.
+            rlat = lat if lat is not None else number(pick(rv, "latitude", "latitudeValue", "latitudeDecimal"))
+            rlon = lon if lon is not None else number(pick(rv, "longitude", "longitudeValue", "longitudeDecimal"))
+            if rlat is None or rlon is None:
+                for coord in site.iter():
+                    tag = norm(local(coord.tag))
+                    val = number((coord.text or "").strip())
+                    if val is None:
+                        continue
+                    if rlat is None and tag in ("LATITUDE", "LATITUDEVALUE", "LATITUDEDECIMAL"):
+                        rlat = val
+                    elif rlon is None and tag in ("LONGITUDE", "LONGITUDEVALUE", "LONGITUDEDECIMAL"):
+                        rlon = val
+            if rlat is None or rlon is None or not (-90 <= rlat <= 90 and -180 <= rlon <= 180):
+                continue
 
-        point_id = pick(v, "externalIdentifier", "id", "versionedIdentifiableId", "refillPointIndex")
-        if not point_id:
-            point_id = f"DGT-{lat:.6f}-{lon:.6f}"
-        connector_nodes = [x for x in el.iter() if "CONNECTOR" in norm(local(x.tag))]
-        connectors = []
-        for cn in connector_nodes:
-            cv = values(cn)
-            ctype = pick(cv, "connectorType", "otherConnector")
-            mode = pick(cv, "chargingMode")
-            fmt = pick(cv, "connectorFormat")
-            watts = number(pick(cv, "maxPowerAtSocket", "availableChargingPower", "ratedPower"))
-            kw = (watts / 1000.0) if watts and watts > 1000 else (watts or 0.0)
-            connectors.append((ctype, mode, fmt, kw))
-        if not connectors:
-            connectors = [("", "", "", number(pick(v, "maxPowerAtSocket", "availableChargingPower")) or 0.0)]
+            connector_nodes = [x for x in rp.iter() if "CONNECTOR" in norm(local(x.tag))]
+            connectors = []
+            for cn in connector_nodes:
+                cv = values(cn)
+                ctype = pick(cv, "connectorType", "otherConnector")
+                mode = pick(cv, "chargingMode")
+                fmt = pick(cv, "connectorFormat")
+                watts = number(pick(cv, "maxPowerAtSocket", "availableChargingPower", "ratedPower"))
+                kw = (watts / 1000.0) if watts and watts > 1000 else (watts or 0.0)
+                if ctype or mode or fmt or kw:
+                    connectors.append((ctype, mode, fmt, kw))
+            if not connectors:
+                ctype = pick(rv, "connectorType", "otherConnector")
+                mode = pick(rv, "chargingMode")
+                fmt = pick(rv, "connectorFormat")
+                watts = number(pick(rv, "maxPowerAtSocket", "availableChargingPower", "ratedPower"))
+                connectors = [(ctype, mode, fmt, (watts / 1000.0 if watts and watts > 1000 else watts or 0.0))]
 
-        name = pick(v, "name", "commonName", "siteName")
-        operator = pick(v, "nameOfOrganisation", "organisationName", "operatorName", "name")
-        address = pick(v, "addressLine", "streetName", "street", "address")
-        municipality = pick(v, "city", "municipality", "town")
-        province = pick(v, "province", "region")
-        for ctype, mode, fmt, kw in connectors:
-            key = (point_id, ctype, mode, fmt, kw)
-            if key in seen: continue
-            seen.add(key)
-            rows.append({
-                "ID. PUNTO DE RECARGA": point_id,
-                "NOMBRE OPERADOR": operator,
-                "DIRECCION": address,
-                "MUNICIPIO": municipality,
-                "PROVINCIA": province,
-                "LATITUD": f"{lat:.7f}",
-                "LONGITUD": f"{lon:.7f}",
-                "POTENCIA MAXIMA": f"{kw:.2f}",
-                "TIPO CONECTOR": ctype,
-                "TIPO DE CARGA": mode,
-                "FORMATO": fmt,
-            })
+            for ctype, mode, fmt, kw in connectors:
+                key = (point_id, ctype, mode, fmt, kw)
+                if key in seen:
+                    continue
+                seen.add(key)
+                rows.append({
+                    "ID. PUNTO DE RECARGA": point_id,
+                    "NOMBRE OPERADOR": operator or site_name,
+                    "DIRECCION": address,
+                    "MUNICIPIO": municipality,
+                    "PROVINCIA": province,
+                    "LATITUD": f"{rlat:.7f}",
+                    "LONGITUD": f"{rlon:.7f}",
+                    "POTENCIA MAXIMA": f"{kw:.2f}",
+                    "TIPO CONECTOR": ctype,
+                    "TIPO DE CARGA": mode,
+                    "FORMATO": fmt,
+                })
 
+    print(f"Instalaciones DGT: {site_count:,}; puntos de recarga: {refill_count:,}; filas exportables: {len(rows):,}", flush=True)
     if len(rows) < 1000:
-        from collections import Counter
-        counts = Counter(local(x.tag) for x in root.iter())
-        interesting = [(k, n) for k, n in counts.most_common() if any(t in norm(k) for t in ("CHARG", "CONNECT", "REFILL", "ENERGY", "SITE", "STATION", "POINT"))]
-        print("DIAGNOSTICO ETIQUETAS XML:", interesting[:100], flush=True)
+        counts = {}
         for x in root.iter():
-            if any(t in norm(local(x.tag)) for t in ("CHARG", "CONNECT", "REFILL", "ENERGY", "SITE", "STATION")):
-                print("EJEMPLO XML:", ET.tostring(x, encoding="unicode")[:2500], flush=True)
-                break
-        raise RuntimeError(f"El XML se descargó ({len(payload):,} bytes), pero solo se extrajeron {len(rows):,} conectores válidos; no se publica.")
+            tag = local(x.tag)
+            if any(t in norm(tag) for t in ("CHARG", "CONNECT", "REFILL", "ENERGY", "SITE", "STATION", "POINT")):
+                counts[tag] = counts.get(tag, 0) + 1
+        print("ETIQUETAS DATEX:", sorted(counts.items(), key=lambda item: -item[1])[:80], flush=True)
+        raise RuntimeError(f"El XML se descargó ({len(payload):,} bytes), pero solo se extrajeron {len(rows):,} filas válidas; no se publica.")
     target = DATA / "ev-charging.csv"
     temp = DATA / ".ev-charging.csv.tmp"
     with temp.open("w", encoding="utf-8-sig", newline="") as f:
