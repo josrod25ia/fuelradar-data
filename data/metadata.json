@@ -1,0 +1,11 @@
+{
+  "sources": {
+    "fuel-prices.json": {
+      "bytes": 4921758,
+      "sha256": "32fa50338d023c39d4b517d94d2e0cdca73f138440974578550b90c244f0bcac",
+      "source": "Geoportal de Gasolineras - MITECO",
+      "generated_at_utc": "2026-12-22T16:25:50Z"
+    }
+  },
+  "updated_at_utc": "2026-12-22T16:25:50Z"
+}\n
