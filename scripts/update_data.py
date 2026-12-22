@@ -151,22 +151,6 @@ def main():
     temp.write_bytes(fuel)
     os.replace(temp, target)
 
-    metadata_path = DATA / "metadata.json"
-    try:
-        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-    except Exception:
-        metadata = {"sources": {}}
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
-    metadata["updated_at_utc"] = now
-    metadata.setdefault("sources", {})["fuel-prices.json"] = {
-        "bytes": len(fuel),
-        "sha256": hashlib.sha256(fuel).hexdigest(),
-        "source": "Geoportal de Gasolineras - MITECO",
-        "generated_at_utc": now,
-    }
-    meta_temp = DATA / ".metadata.json.tmp"
-    meta_temp.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
-    os.replace(meta_temp, metadata_path)
     print(f"Carburantes publicados localmente: {json.loads(fuel)['station_count']} estaciones.")
     print("La actualización eléctrica se ejecuta en su workflow independiente.")
 
