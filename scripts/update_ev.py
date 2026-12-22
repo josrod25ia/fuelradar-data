@@ -80,7 +80,7 @@ def main():
         # ElementTree no expone parent pointers; el contexto se recupera mediante
         # búsqueda del elemento dentro de cada site.
         for site in root.iter():
-            if "energyinfrastructuresite" not in norm(local(site.tag)):
+            if "ENERGYINFRASTRUCTURESITE" not in norm(local(site.tag)):
                 continue
             if any(child is el for child in site.iter()):
                 sv = values(site)
