@@ -171,19 +171,6 @@ def main():
         writer.writerows(rows)
     temp.replace(target)
 
-    metadata_path = DATA / "metadata.json"
-    try: metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-    except Exception: metadata = {"sources": {}}
-    metadata.setdefault("sources", {})["ev-charging.csv"] = {
-        "bytes": target.stat().st_size,
-        "sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
-        "source": "DGT Punto de Acceso Nacional - DATEX II XML",
-        "connector_rows": len(rows),
-        "generated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-    }
-    metadata_temp = DATA / ".metadata.json.tmp"
-    metadata_temp.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    metadata_temp.replace(metadata_path)
     print(f"CSV DGT generado: {len(rows):,} conectores, {target.stat().st_size:,} bytes", flush=True)
 
 if __name__ == "__main__":
