@@ -40,5 +40,6 @@ jobs:
             echo "El censo eléctrico no ha cambiado."
           else
             git commit -m "Actualizar censo eléctrico FuelRadar $(date -u +'%Y-%m-%d')"
+            git pull --rebase origin main
             git push
           fi
