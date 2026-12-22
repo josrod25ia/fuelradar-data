@@ -71,7 +71,7 @@ def main():
     seen = set()
     # DATEX II organiza la información en Site > Station > RefillPoint > ElectricChargingPoint.
     for el in root.iter():
-        if "electricchargingpoint" not in norm(local(el.tag)):
+        if "REFILLPOINT" not in norm(local(el.tag)):
             continue
         v = values(el)
         # Complementa atributos heredados del sitio/estación, porque DATEX permite
@@ -90,13 +90,24 @@ def main():
 
         lat = number(pick(v, "latitude", "latitudevalue"))
         lon = number(pick(v, "longitude", "longitudevalue"))
+        if lat is None or lon is None:
+            # En DATEX II las coordenadas suelen estar en PointByCoordinates.
+            for site in root.iter():
+                if "ENERGYINFRASTRUCTURESITE" in norm(local(site.tag)) and any(child is el for child in site.iter()):
+                    for coord in site.iter():
+                        tag = norm(local(coord.tag))
+                        val = number((coord.text or "").strip())
+                        if val is None: continue
+                        if tag in ("LATITUDE", "LATITUDEVALUE"): lat = val
+                        elif tag in ("LONGITUDE", "LONGITUDEVALUE"): lon = val
+                    break
         if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
             continue
 
         point_id = pick(v, "externalIdentifier", "id", "versionedIdentifiableId", "refillPointIndex")
         if not point_id:
             point_id = f"DGT-{lat:.6f}-{lon:.6f}"
-        connector_nodes = [x for x in el.iter() if "connector" in norm(local(x.tag))]
+        connector_nodes = [x for x in el.iter() if "CONNECTOR" in norm(local(x.tag))]
         connectors = []
         for cn in connector_nodes:
             cv = values(cn)
